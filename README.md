@@ -7,8 +7,8 @@ AI coach conversations, chat history, workout feedback and structured proposals 
 > real plan, activities and feedback; structured post-run feedback; natural-language plan changes
 > turned into **structured proposals** that the Training Plan Service validates and applies only
 > after the user's explicit approval (idempotent, stale-safe). The coach model is a deterministic
-> **mock** by default; the OpenAI-compatible adapter (Groq) is configurable but the coach has
-> **not been tested against a live model** (see the infrastructure docs:
+> **mock** by default; the OpenAI-compatible adapter was **verified live against Groq**
+> (`openai/gpt-oss-120b`, 2026-12-10, opt-in `make test-llm-live`; see the infrastructure docs:
 > `docs/integrations/ai-coach-llm.md`).
 
 ## Tech
