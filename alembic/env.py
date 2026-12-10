@@ -13,8 +13,9 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# No ORM models yet; set this to the service's metadata once models exist (autogenerate).
-target_metadata = None
+from app.db.models import Base  # noqa: E402
+
+target_metadata = Base.metadata
 
 
 def _database_url() -> str:

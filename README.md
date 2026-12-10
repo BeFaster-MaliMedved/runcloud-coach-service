@@ -3,8 +3,13 @@
 The **AI Coach Service** of [RunCloud – AI Running Coach](https://github.com/BeFaster-MaliMedved/runcloud-infrastructure):
 AI coach conversations, chat history, workout feedback and structured proposals for training-plan modifications.
 
-> **Status: Milestone 2 (authentication).** The service starts, exposes health and OpenAPI endpoints,
-> and owns its own database schema. Business functionality arrives in later milestones.
+> **Status: Milestone 5.** Conversations with an AI running coach that answers from the runner's
+> real plan, activities and feedback; structured post-run feedback; natural-language plan changes
+> turned into **structured proposals** that the Training Plan Service validates and applies only
+> after the user's explicit approval (idempotent, stale-safe). The coach model is a deterministic
+> **mock** by default; the OpenAI-compatible adapter (Groq) is configurable but the coach has
+> **not been tested against a live model** (see the infrastructure docs:
+> `docs/integrations/ai-coach-llm.md`).
 
 ## Tech
 
@@ -19,6 +24,19 @@ Python 3.12 · FastAPI · Uvicorn · Pydantic v2 · SQLAlchemy 2 · Alembic · p
 | GET | `/health/ready` | Readiness: `200` if PostgreSQL is reachable, otherwise `503` |
 | GET | `/docs` | OpenAPI UI (`/openapi.json` for the schema) |
 | GET | `/v1/auth/whoami` | **Authenticated.** The caller's identity as verified by this service |
+| POST / GET | `/v1/conversations` | Start a conversation / list yours (`page`, `page_size`, `archived`) |
+| GET / PATCH / DELETE | `/v1/conversations/{id}` | Read; rename or archive/restore; delete permanently |
+| GET | `/v1/conversations/{id}/messages` | History, oldest first (`limit`, `before`) |
+| POST | `/v1/conversations/{id}/messages` | Send a message; the answer, context summary and any proposal |
+| GET | `/v1/proposals/{id}` | A proposal with its validated before/after preview |
+| POST | `/v1/proposals/{id}/accept` | Approve and apply (idempotent) |
+| POST | `/v1/proposals/{id}/reject` | Reject (the plan stays unchanged) |
+| POST | `/v1/proposals/{id}/revalidate` | Validate again when the Training Plan Service was down |
+| POST / GET | `/v1/feedback` | Post-run feedback for one of your activities / list it |
+| PATCH / DELETE | `/v1/feedback/{id}` | Edit / delete feedback |
+
+Full reference: `runcloud-infrastructure/docs/api/ai-coach-service.md`; architecture and the
+approval workflow: `docs/architecture/ai-coach-service.md` and `plan-change-workflow.md`.
 
 Through the Kong gateway, every path is prefixed with **`/api/coach`**
 (e.g. `http://localhost:8000/api/coach/health/ready`).
@@ -72,6 +90,20 @@ values stop the service at startup with a message naming each variable.
 | `AUTH_JWKS_CACHE_SECONDS` | no | `3600` | Signing-key cache lifetime |
 | `AUTH_HTTP_TIMEOUT_SECONDS` | no | `5` | Timeout for metadata/JWKS requests |
 | `RUN_MIGRATIONS` | no | `false` | Container only: run `alembic upgrade head` before starting |
+| `USER_SERVICE_URL` / `ACTIVITY_SERVICE_URL` / `TRAINING_SERVICE_URL` | no | `http://<service>:8000` | Context and proposals come from these APIs (the caller's token is relayed) |
+| `SERVICE_HTTP_TIMEOUT_SECONDS` | no | `5` | Timeout per downstream call (context retrieval, validation, apply) |
+| `INTERNAL_COACH_TOKEN` | for proposals | – | Shared secret (≥ 32 chars) for the Training Plan Service's internal proposal endpoints. **Never commit it** |
+| `COACH_LLM_PROVIDER` | no | `mock` | `mock` (deterministic, free) or `openai_compatible` |
+| `COACH_LLM_BASE_URL` / `COACH_LLM_MODEL` | no | Groq / `openai/gpt-oss-120b` | OpenAI-compatible endpoint and model |
+| `COACH_LLM_API_KEY` | with a real model | – | Your own key, in `.env` only. **Never commit it** |
+| `COACH_LLM_TIMEOUT_SECONDS` / `COACH_LLM_MAX_RETRIES` | no | `45` / `1` | Per call; retries of transient errors (bounded) |
+| `COACH_LLM_MAX_OUTPUT_TOKENS` / `COACH_LLM_TEMPERATURE` / `COACH_LLM_REASONING_EFFORT` | no | `4000` / `0.3` / `low` | Generation settings |
+| `COACH_MAX_MESSAGE_CHARS` | no | `2000` | Longest accepted user message |
+| `COACH_HISTORY_MESSAGES` / `COACH_HISTORY_CHARS` | no | `12` / `6000` | Conversation context sent to the model |
+| `COACH_UPCOMING_DAYS` / `COACH_RECENT_DAYS` / `COACH_MAX_ACTIVITIES` | no | `21` / `14` / `10` | Context windows (plan window ≤ 62 days) |
+| `COACH_MESSAGES_PER_MINUTE` | no | `6` | Per-user rate limit (`429 rate_limited`) |
+| `COACH_DAILY_TOKEN_BUDGET` | no | `200000` | Per-user tokens per UTC day (`429 budget_exceeded`; `0` = off) |
+| `PROPOSAL_TTL_HOURS` | no | `24` | Proposals expire if not decided in time |
 
 ## Development
 
