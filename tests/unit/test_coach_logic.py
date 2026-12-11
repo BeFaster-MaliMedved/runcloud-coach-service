@@ -263,6 +263,24 @@ def test_mock_cannot_run_moves_within_the_week() -> None:
     assert "Friday = 2026-12-11" in reply["assumptions"]
 
 
+def test_mock_never_moves_a_run_before_the_plan_start() -> None:
+    # A plan accepted today starts tomorrow (Friday). Today is free and in the same week, but
+    # outside the plan period: training validation would reject it as outside_plan_period.
+    context = _context(
+        [
+            _workout(TODAY + timedelta(days=1), "easy", 3),  # Fri: the plan's first day
+            _workout(TODAY + timedelta(days=2), "easy", 3),  # Sat
+            _workout(TODAY + timedelta(days=3), "long", 8),  # Sun
+        ]
+    )
+    assert context.plan is not None
+    context.plan.start_date = TODAY + timedelta(days=1)
+    reply = _answer("I can't run on Saturday", context)
+    for op in reply["proposal"]["operations"]:
+        if op["op"] == "reschedule":
+            assert date.fromisoformat(op["new_date"]) >= context.plan.start_date
+
+
 def test_mock_other_modifications() -> None:
     move = _answer("Move my long run to Sunday")
     assert move["proposal"]["operations"][0]["new_date"] == "2026-12-13"

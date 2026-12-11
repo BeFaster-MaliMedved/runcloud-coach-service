@@ -190,6 +190,8 @@ class MockCoach:
                 start, end = span.split("..")
                 if date.fromisoformat(start) <= day <= date.fromisoformat(end):
                     return True
+        if self.c.plan and not self.c.plan.start_date <= day <= self.c.plan.end_date:
+            return True  # outside the plan period (e.g. earlier in the plan's first week)
         return bool(self.c.race and day >= self.c.race.date)
 
     def free_day(self, w: WorkoutContext, avoid: set[date]) -> date | None:
